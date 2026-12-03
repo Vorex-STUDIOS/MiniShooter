@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#101820">
+  <title>Mini Shooter</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+    body {
+      background: #101820; color: #fff; font-family: system-ui, sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      user-select: none; -webkit-user-select: none;
+    }
+    header { width: 100%; padding: 10px 14px; display:flex; justify-content:space-between; align-items:center; }
+    h1 { font-size: 18px; margin: 0; letter-spacing: 1px; }
+    #score { font-weight: 700; color: #ffe66d; }
+    canvas { display:block; width:100%; flex:1; min-height:0; background:#263b32; touch-action:none; }
+    .controls { width:100%; display:flex; justify-content:space-around; gap:12px; padding:12px; background:#101820; }
+    button {
+      min-width:72px; min-height:56px; padding:10px 20px; border:0; border-radius:14px;
+      background:#e8eef2; color:#101820; font-size:22px; font-weight:800;
+      touch-action:none;
+    }
+    #fire { background:#ffb703; min-width:112px; }
+    #message { position:absolute; top:45%; background:#101820dd; padding:14px 20px; border-radius:12px; display:none; text-align:center; }
+    #restart { display:none; font-size:16px; margin-top:8px; }
+  </style>
+</head>
+<body>
+  <header><h1>MINI SHOOTER</h1><div>امتیاز: <span id="score">0</span></div></header>
+  <canvas id="game" aria-label="بازی تیراندازی دوبعدی"></canvas>
+  <div id="message">بازی تمام شد<br><button id="restart">شروع دوباره</button></div>
+  <nav class="controls" aria-label="کنترل‌های بازی">
+    <button id="left" aria-label="حرکت به چپ">◀</button>
+    <button id="fire">شلیک</button>
+    <button id="right" aria-label="حرکت به راست">▶</button>
+  </nav>
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const message = document.getElementById('message');
+  const restartBtn = document.getElementById('restart');
+  let w = 0, h = 0, score = 0, running = true, move = 0;
+  let player, bullets, enemies, lastSpawn = 0, lastShot = 0;
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = rect.width; h = rect.height;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (player) player.y = h - 38;
+  }
+  function reset() {
+    score = 0; scoreEl.textContent = '0'; running = true;
+    player = { x: w / 2, y: h - 38, r: 15, speed: 270 };
+    bullets = []; enemies = []; lastSpawn = 0; lastShot = 0;
+    message.style.display = 'none';
+  }
+  function shoot(now) {
+    if (!running || now - lastShot < 260) return;
+    lastShot = now; bullets.push({ x: player.x, y: player.y - 18, r: 4, speed: 440 });
+  }
+  function bindHold(id, value) {
+    const el = document.getElementById(id);
+    const start = e => { e.preventDefault(); if (value === 'fire') shoot(performance.now()); else move = value; };
+    const stop = e => { e.preventDefault(); if (value !== 'fire') move = 0; };
+    el.addEventListener('pointerdown', start);
+    ['pointerup','pointercancel','pointerleave'].forEach(ev => el.addEventListener(ev, stop));
+  }
+  bindHold('left', -1); bindHold('right', 1); bindHold('fire', 'fire');
+  restartBtn.addEventListener('click', reset);
+  window.addEventListener('resize', resize);
+
+  function endGame() {
+    running = false; message.style.display = 'block'; restartBtn.style.display = 'inline-block';
+  }
+  function update(dt, now) {
+    if (!running) return;
+    player.x = clamp(player.x + move * player.speed * dt, player.r, w - player.r);
+    if (now - lastSpawn > 1050) {
+      lastSpawn = now;
+      enemies.push({ x: 18 + Math.random() * Math.max(1, w - 36), y: -18, r: 13, speed: 95 + Math.random() * 45 });
+    }
+    bullets.forEach(b => b.y -= b.speed * dt);
+    enemies.forEach(e => e.y += e.speed * dt);
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r) { endGame(); return; }
+      if (e.y > h + 20) { enemies.splice(i, 1); continue; }
+      for (let j = bullets.length - 1; j >= 0; j--) {
+        const b = bullets[j];
+        if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
+          enemies.splice(i, 1); bullets.splice(j, 1);
+          score++; scoreEl.textContent = String(score);
+          break;
+        }
+      }
+    }
+    bullets = bullets.filter(b => b.y > -10);
+  }
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+    // subtle ground grid
+    ctx.strokeStyle = '#ffffff10'; ctx.lineWidth = 1;
+    for (let y = 0; y < h; y += 42) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+    // player
+    ctx.fillStyle = '#35d0a0'; ctx.beginPath();
+    ctx.moveTo(player.x, player.y - 18); ctx.lineTo(player.x - 15, player.y + 13);
+    ctx.lineTo(player.x + 15, player.y + 13); ctx.closePath(); ctx.fill();
+    // bullets
+    ctx.fillStyle = '#ffe66d';
+    bullets.forEach(b => { ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fill(); });
+    // enemies
+    ctx.fillStyle = '#ff5555';
+    enemies.forEach(e => { ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2); ctx.fill(); });
+  }
+  let previous = 0;
+  function loop(now) {
+    const dt = Math.min((now - previous) / 1000 || 0, 0.04); previous = now;
+    update(dt, now); draw(); requestAnimationFrame(loop);
+  }
+  resize(); reset(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

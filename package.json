@@ -1,0 +1,17 @@
+{
+  "name": "mini-shooter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A simple touch-friendly 2D HTML5 shooter",
+  "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}
